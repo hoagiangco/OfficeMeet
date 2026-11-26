@@ -1,0 +1,20 @@
+# Caddy reverse proxy with automatic HTTPS for OfficeMeet Production.
+# Environment variables required on Caddy container:
+#   MEET_DOMAIN (e.g. meet.company.vn)
+#   LIVEKIT_DOMAIN (e.g. livekit.company.vn)
+
+{$MEET_DOMAIN} {
+  encode zstd gzip
+
+  handle /api/* {
+    reverse_proxy api:4000
+  }
+
+  handle {
+    reverse_proxy web:3000
+  }
+}
+
+{$LIVEKIT_DOMAIN} {
+  reverse_proxy livekit:7880
+}

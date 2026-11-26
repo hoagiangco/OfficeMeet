@@ -1,0 +1,28 @@
+{
+  "name": "officemeet",
+  "private": true,
+  "description": "OfficeMeet – self-hosted video conferencing platform",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "pnpm --filter @officemeet/database db:generate",
+    "db:migrate": "pnpm --filter @officemeet/database db:migrate",
+    "db:studio": "pnpm --filter @officemeet/database db:studio",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "turbo": "^2.11.13",
+    "typescript": "5.9.3"
+  }
+}

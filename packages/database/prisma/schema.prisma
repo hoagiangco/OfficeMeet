@@ -1,0 +1,217 @@
+// OfficeMeet database schema
+// Phase 1: authentication (users, sessions).
+// Phase 3: rooms, room_members, room_invites, meetings, participants, meeting_events.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum RoomVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum RoomMemberRole {
+  OWNER
+  MODERATOR
+  MEMBER
+}
+
+enum MeetingStatus {
+  ACTIVE
+  ENDED
+}
+
+enum ParticipantRole {
+  HOST
+  MODERATOR
+  PARTICIPANT
+  GUEST
+}
+
+enum ParticipantStatus {
+  WAITING
+  JOINED
+  DISCONNECTED_GRACE
+  LEFT
+  REJECTED
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique
+  displayName  String     @map("display_name")
+  passwordHash String     @map("password_hash")
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  sessions        Session[]
+  ownedRooms      Room[]         @relation("RoomOwner")
+  roomMemberships RoomMember[]
+  createdInvites  RoomInvite[]
+  hostedMeetings  Meeting[]      @relation("MeetingHost")
+  participations  Participant[]
+
+  @@map("users")
+}
+
+/// Refresh-token session. Only the SHA-256 hash of the token is stored.
+/// Tokens are rotated on every refresh; reuse of a rotated token revokes the whole family.
+model Session {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  familyId     String    @map("family_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  userAgent    String?   @map("user_agent")
+  ipAddress    String?   @map("ip_address")
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("sessions")
+}
+
+/// Persistent conference room entity (docs/architecture – section 11.1).
+model Room {
+  id                 String         @id @default(uuid()) @db.Uuid
+  code               String         @unique
+  name               String
+  ownerId            String         @map("owner_id") @db.Uuid
+  visibility         RoomVisibility @default(PUBLIC)
+  passwordHash       String?        @map("password_hash")
+  waitingRoomEnabled Boolean        @default(true) @map("waiting_room_enabled")
+  isLocked           Boolean        @default(false) @map("is_locked")
+  maxParticipants    Int            @default(50) @map("max_participants")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+
+  owner    User         @relation("RoomOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members  RoomMember[]
+  invites  RoomInvite[]
+  meetings Meeting[]
+
+  @@index([ownerId])
+  @@map("rooms")
+}
+
+model RoomMember {
+  id        String         @id @default(uuid()) @db.Uuid
+  roomId    String         @map("room_id") @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  role      RoomMemberRole @default(MEMBER)
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, userId])
+  @@index([userId])
+  @@map("room_members")
+}
+
+model RoomInvite {
+  id          String    @id @default(uuid()) @db.Uuid
+  roomId      String    @map("room_id") @db.Uuid
+  code        String    @unique
+  createdById String    @map("created_by_id") @db.Uuid
+  expiresAt   DateTime? @map("expires_at")
+  maxUses     Int?      @map("max_uses")
+  usedCount   Int       @default(0) @map("used_count")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  room      Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([roomId])
+  @@map("room_invites")
+}
+
+/// A concrete meeting session happening inside a Room.
+model Meeting {
+  id            String        @id @default(uuid()) @db.Uuid
+  roomId        String        @map("room_id") @db.Uuid
+  hostUserId    String?       @map("host_user_id") @db.Uuid
+  hostIdentity  String        @map("host_identity")
+  status        MeetingStatus @default(ACTIVE)
+  startedAt     DateTime      @default(now()) @map("started_at")
+  endedAt       DateTime?     @map("ended_at")
+
+  room         Room           @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  hostUser     User?          @relation("MeetingHost", fields: [hostUserId], references: [id], onDelete: SetNull)
+  participants Participant[]
+  events       MeetingEvent[]
+  chatMessages ChatMessage[]
+
+  @@index([roomId, status])
+  @@map("meetings")
+}
+
+model Participant {
+  id             String            @id @default(uuid()) @db.Uuid
+  meetingId      String            @map("meeting_id") @db.Uuid
+  userId         String?           @map("user_id") @db.Uuid
+  identity       String
+  displayName    String            @map("display_name")
+  role           ParticipantRole
+  status         ParticipantStatus @default(JOINED)
+  canShareScreen Boolean           @default(true) @map("can_share_screen")
+  joinedAt       DateTime          @default(now()) @map("joined_at")
+  leftAt         DateTime?         @map("left_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([meetingId, identity])
+  @@index([meetingId, status])
+  @@map("participants")
+}
+
+/// Audit log of business and lifecycle events in a meeting.
+model MeetingEvent {
+  id            String   @id @default(uuid()) @db.Uuid
+  meetingId     String   @map("meeting_id") @db.Uuid
+  actorIdentity String?  @map("actor_identity")
+  type          String
+  payload       Json?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId, createdAt])
+  @@map("meeting_events")
+}
+
+/// Persisted in-meeting chat messages (docs/architecture – section 11).
+model ChatMessage {
+  id             String   @id @default(uuid()) @db.Uuid
+  meetingId      String   @map("meeting_id") @db.Uuid
+  senderIdentity String   @map("sender_identity")
+  senderName     String   @map("sender_name")
+  content        String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId, createdAt])
+  @@map("chat_messages")
+}
+

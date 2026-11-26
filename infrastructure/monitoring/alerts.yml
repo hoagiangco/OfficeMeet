@@ -1,0 +1,34 @@
+groups:
+  - name: officemeet-core
+    rules:
+      - alert: OfficeMeetApiDown
+        expr: up{job="officemeet-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "OfficeMeet NestJS API không phản hồi"
+
+      - alert: OfficeMeetDatabaseDown
+        expr: officemeet_db_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL không kết nối được từ API"
+
+      - alert: LiveKitServerDown
+        expr: up{job="livekit-sfu"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "LiveKit SFU Server ngừng hoạt động"
+
+      - alert: OfficeMeetHighParticipantLoad
+        expr: officemeet_connected_participants >= 45
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Số người tham gia đang tiệm cận ngưỡng 50 người/máy chủ"
