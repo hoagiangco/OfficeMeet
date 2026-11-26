@@ -39,7 +39,7 @@ export class JwtAuthGuard implements CanActivate {
       context.getClass(),
     ]);
     if (payload.kind === 'guest' && !allowGuest) {
-      throw new ForbiddenException('A registered account is required');
+      throw new ForbiddenException('Thao tác này yêu cầu tài khoản đã đăng ký');
     }
 
     request.auth = payload;

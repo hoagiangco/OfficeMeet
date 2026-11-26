@@ -15,9 +15,18 @@ export type RoomVisibility = (typeof RoomVisibility)[keyof typeof RoomVisibility
 
 export const createRoomSchema = z.object({
   code: roomIdParamSchema.optional(),
-  name: z.string().trim().min(2).max(ROOM_NAME_MAX_LENGTH),
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Tên phòng họp phải có ít nhất 2 ký tự')
+    .max(ROOM_NAME_MAX_LENGTH, `Tên phòng họp tối đa ${ROOM_NAME_MAX_LENGTH} ký tự`),
   visibility: z.enum(['PUBLIC', 'PRIVATE']).default('PUBLIC'),
-  password: z.string().min(4).max(128).optional().or(z.literal('')),
+  password: z
+    .string()
+    .min(4, 'Mật khẩu phòng phải có ít nhất 4 ký tự')
+    .max(128, 'Mật khẩu phòng tối đa 128 ký tự')
+    .optional()
+    .or(z.literal('')),
   waitingRoomEnabled: z.boolean().default(true),
   maxParticipants: z
     .number()

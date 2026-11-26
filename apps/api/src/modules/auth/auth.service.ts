@@ -35,7 +35,7 @@ export class AuthService {
 
   async register(input: RegisterInput, client: ClientInfo): Promise<IssuedSession> {
     if (await this.users.findByEmail(input.email)) {
-      throw new ConflictException('Email is already registered');
+      throw new ConflictException('Email này đã được đăng ký');
     }
     const user = await this.users.create({
       email: input.email,
@@ -49,10 +49,10 @@ export class AuthService {
     const user = await this.users.findByEmail(input.email);
     const valid = await this.passwords.verify(user?.passwordHash, input.password);
     if (!user || !valid) {
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException('Email hoặc mật khẩu không đúng');
     }
     if (user.status !== 'ACTIVE') {
-      throw new ForbiddenException('Account is disabled');
+      throw new ForbiddenException('Tài khoản đã bị vô hiệu hóa');
     }
     return this.issueSession(user, randomUUID(), client);
   }
@@ -67,17 +67,17 @@ export class AuthService {
       include: { user: true },
     });
     if (!session) {
-      throw new UnauthorizedException('Invalid refresh token');
+      throw new UnauthorizedException('Phiên đăng nhập không hợp lệ');
     }
     if (session.revokedAt) {
       await this.prisma.session.updateMany({
         where: { familyId: session.familyId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-      throw new UnauthorizedException('Refresh token reuse detected');
+      throw new UnauthorizedException('Phát hiện phiên đăng nhập bất thường, vui lòng đăng nhập lại');
     }
     if (session.expiresAt <= new Date() || session.user.status !== 'ACTIVE') {
-      throw new UnauthorizedException('Session expired');
+      throw new UnauthorizedException('Phiên đăng nhập đã hết hạn');
     }
 
     const issued = await this.issueSession(session.user, session.familyId, client);

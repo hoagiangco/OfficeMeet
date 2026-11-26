@@ -1,5 +1,8 @@
 import { Suspense } from 'react';
 import { MediaRoomView } from '@/features/media/media-room-view';
+import { getDictionary } from '@/i18n';
+
+const t = getDictionary('vi');
 
 async function RoomContent({ params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
@@ -11,7 +14,7 @@ export default function RoomPage({ params }: { params: Promise<{ roomId: string 
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-zinc-950 text-sm text-zinc-400">
-          Đang tải phòng họp...
+          {t.meeting.loadingRoom}
         </div>
       }
     >

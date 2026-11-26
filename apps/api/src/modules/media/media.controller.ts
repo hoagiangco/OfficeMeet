@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Get,
   Headers,
@@ -10,19 +9,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { RawBodyRequest } from '@nestjs/common';
-import { SkipThrottle, Throttle } from '@nestjs/throttler';
+import { SkipThrottle } from '@nestjs/throttler';
 import {
-  joinMediaRoomSchema,
   roomIdParamSchema,
-  type AccessTokenPayload,
   type ActiveMediaParticipantDto,
-  type JoinMediaRoomInput,
-  type MediaJoinResponse,
 } from '@officemeet/shared';
 import type { Request } from 'express';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { AllowGuest } from '../auth/decorators/allow-guest.decorator.js';
-import { CurrentAuth } from '../auth/decorators/current-auth.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { MediaService } from './media.service.js';
 
@@ -30,23 +24,12 @@ import { MediaService } from './media.service.js';
 export class MediaController {
   constructor(private readonly media: MediaService) {}
 
-  @UseGuards(JwtAuthGuard)
-  @AllowGuest()
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @Post('rooms/:roomId/join')
-  @HttpCode(200)
-  joinRoom(
-    @Param('roomId', new ZodValidationPipe(roomIdParamSchema)) roomId: string,
-    @Body(new ZodValidationPipe(joinMediaRoomSchema)) body: JoinMediaRoomInput,
-    @CurrentAuth() auth: AccessTokenPayload,
-  ): Promise<MediaJoinResponse> {
-    return this.media.joinRoom({
-      roomId,
-      auth,
-      displayNameOverride: body.displayName,
-    });
-  }
-
+  /**
+   * Note: Issuing LiveKit join tokens is intentionally restricted to
+   * `POST /api/rooms/:code/join` (RoomsController) so that room password,
+   * lock state, invite link, capacity limit, and waiting room policies
+   * can never be bypassed.
+   */
   @UseGuards(JwtAuthGuard)
   @AllowGuest()
   @Get('rooms/:roomId/participants')

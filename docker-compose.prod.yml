@@ -10,6 +10,7 @@ services:
     environment:
       MEET_DOMAIN: ${MEET_DOMAIN:-meet.example.com}
       LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:-livekit.example.com}
+      TURN_DOMAIN: ${TURN_DOMAIN:-turn.example.com}
     ports:
       - "80:80"
       - "443:443"
@@ -63,9 +64,11 @@ services:
     ports:
       - "7881:7881"
       - "3478:3478/udp"
-      - "50000-50200:50000-50200/udp"
+      - "5349:5349/tcp"
+      - "50000-50400:50000-50400/udp"
     volumes:
       - ./infrastructure/livekit/livekit.prod.yaml:/etc/livekit.yaml:ro
+      - caddy_data:/caddy-data:ro
 
   api:
     build:
@@ -125,6 +128,8 @@ services:
       - "127.0.0.1:3001:3000"
     volumes:
       - ./infrastructure/monitoring/grafana-datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - ./infrastructure/monitoring/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./infrastructure/monitoring/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     depends_on:
       - prometheus

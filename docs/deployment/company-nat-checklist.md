@@ -19,10 +19,11 @@ Chuyển tiếp (NAT port-forward) từ IP công khai vào IP LAN của máy ch�
 | Cổng | Giao thức | Mục đích | Bắt buộc |
 |---|---|---|---|
 | `80` | TCP | Cấp/gia hạn chứng chỉ TLS tự động (Let's Encrypt) | Có (hoặc dùng DNS challenge) |
-| `443` | TCP | HTTPS (Web, API, LiveKit WSS) và TURN/TLS | **Bắt buộc** |
+| `443` | TCP | HTTPS (Web, API, LiveKit WSS) | **Bắt buộc** |
 | `7881` | TCP | WebRTC qua TCP (khi UDP bị chặn) | **Bắt buộc** |
 | `3478` | UDP | STUN / TURN UDP | **Bắt buộc** |
-| `50000–60000` | UDP | Luồng âm thanh/hình ảnh WebRTC trực tiếp | **Bắt buộc** (tối thiểu dải 1000 cổng cho ≤50 người) |
+| `5349` | TCP | TURN/TLS qua tường lửa hạn chế UDP | **Bắt buộc** |
+| `50000–50400` | UDP | Luồng âm thanh/hình ảnh WebRTC trực tiếp (400 cổng cho ≤50 người) | **Bắt buộc** |
 
 ## 3. Truy cập từ bên trong mạng LAN công ty (Split-horizon DNS / NAT Hairpin)
 

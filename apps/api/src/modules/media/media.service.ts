@@ -6,9 +6,7 @@ import {
 } from '@nestjs/common';
 import {
   MeetingRole,
-  type AccessTokenPayload,
   type ActiveMediaParticipantDto,
-  type MediaJoinResponse,
 } from '@officemeet/shared';
 import {
   MEDIA_PROVIDER,
@@ -56,47 +54,6 @@ export class MediaService implements OnModuleInit, OnModuleDestroy {
 
   get clientUrl(): string {
     return this.provider.clientUrl;
-  }
-
-  async joinRoom(input: {
-    roomId: string;
-    auth: AccessTokenPayload;
-    displayNameOverride?: string;
-  }): Promise<MediaJoinResponse> {
-    const displayName = input.displayNameOverride?.trim() || input.auth.name;
-    const existing = this.registry.listRoomParticipants(input.roomId);
-    const isFirstRegisteredUser =
-      input.auth.kind === 'user' && !existing.some((p) => p.role === MeetingRole.Host);
-
-    const role: MeetingRole =
-      input.auth.kind === 'guest'
-        ? MeetingRole.Guest
-        : isFirstRegisteredUser
-          ? MeetingRole.Host
-          : MeetingRole.Participant;
-
-    const token = await this.createJoinToken({
-      roomId: input.roomId,
-      identity: input.auth.sub,
-      displayName,
-      role,
-    });
-
-    this.registry.recordJoin({
-      roomId: input.roomId,
-      identity: input.auth.sub,
-      displayName,
-      role,
-    });
-
-    return {
-      roomId: input.roomId,
-      serverUrl: this.provider.clientUrl,
-      token,
-      identity: input.auth.sub,
-      displayName,
-      role,
-    };
   }
 
   createJoinToken(input: {

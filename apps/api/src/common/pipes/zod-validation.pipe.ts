@@ -15,7 +15,7 @@ export class ZodValidationPipe<T> implements PipeTransform<unknown, T> {
     const result = this.schema.safeParse(value);
     if (!result.success) {
       throw new BadRequestException({
-        message: 'Validation failed',
+        message: result.error.issues[0]?.message ?? 'Dữ liệu đầu vào không hợp lệ',
         issues: result.error.issues.map((issue) => ({
           path: issue.path.join('.'),
           message: issue.message,

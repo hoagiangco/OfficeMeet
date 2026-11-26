@@ -3,18 +3,29 @@ import { z } from 'zod';
 export const PASSWORD_MIN_LENGTH = 8;
 export const DISPLAY_NAME_MAX_LENGTH = 64;
 
-const displayName = z.string().trim().min(1).max(DISPLAY_NAME_MAX_LENGTH);
+const displayName = z
+  .string()
+  .trim()
+  .min(1, 'Vui lòng nhập tên hiển thị')
+  .max(DISPLAY_NAME_MAX_LENGTH, `Tên hiển thị tối đa ${DISPLAY_NAME_MAX_LENGTH} ký tự`);
 
 export const registerSchema = z.object({
-  email: z.email().trim().toLowerCase().max(254),
-  password: z.string().min(PASSWORD_MIN_LENGTH).max(128),
+  email: z
+    .email('Địa chỉ email không hợp lệ')
+    .trim()
+    .toLowerCase()
+    .max(254, 'Địa chỉ email quá dài'),
+  password: z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, `Mật khẩu phải có ít nhất ${PASSWORD_MIN_LENGTH} ký tự`)
+    .max(128, 'Mật khẩu tối đa 128 ký tự'),
   displayName,
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 
 export const loginSchema = z.object({
-  email: z.email().trim().toLowerCase(),
-  password: z.string().min(1).max(128),
+  email: z.email('Địa chỉ email không hợp lệ').trim().toLowerCase(),
+  password: z.string().min(1, 'Vui lòng nhập mật khẩu').max(128, 'Mật khẩu tối đa 128 ký tự'),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 

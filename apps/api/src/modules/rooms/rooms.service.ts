@@ -54,7 +54,7 @@ export class RoomsService implements OnModuleInit {
     const code = input.code ?? this.generateRoomCode();
     const existing = await this.prisma.room.findUnique({ where: { code } });
     if (existing) {
-      throw new ConflictException('Room code is already in use');
+      throw new ConflictException('Mã phòng họp này đã được sử dụng');
     }
 
     const passwordHash =
@@ -94,7 +94,7 @@ export class RoomsService implements OnModuleInit {
 
   async getRoomByCode(code: string): Promise<RoomSummaryDto> {
     const room = await this.prisma.room.findUnique({ where: { code } });
-    if (!room) throw new NotFoundException('Room not found');
+    if (!room) throw new NotFoundException('Không tìm thấy phòng họp');
     return RoomsService.toSummary(room);
   }
 
@@ -105,7 +105,7 @@ export class RoomsService implements OnModuleInit {
   ): Promise<RoomSummaryDto> {
     const room = await this.requireRoom(code);
     if (room.ownerId !== actorUserId) {
-      throw new ForbiddenException('Only the room owner can update room settings');
+      throw new ForbiddenException('Chỉ chủ sở hữu mới có quyền chỉnh sửa cấu hình phòng họp');
     }
 
     let passwordHash: string | null | undefined;
@@ -179,7 +179,7 @@ export class RoomsService implements OnModuleInit {
     const room = await this.requireRoom(code);
     await this.assertMeetingHostOrModerator(room, actor.sub);
     if (input.targetIdentity === actor.sub) {
-      throw new BadRequestException('Cannot kick yourself');
+      throw new BadRequestException('Bạn không thể tự mời mình ra khỏi phòng');
     }
 
     await this.media.removeParticipant(room.code, input.targetIdentity).catch(() => undefined);
@@ -197,10 +197,12 @@ export class RoomsService implements OnModuleInit {
     return { ok: true };
   }
 
-  async listChatMessages(code: string): Promise<ChatMessageDto[]> {
+  async listChatMessages(code: string, actor: AccessTokenPayload): Promise<ChatMessageDto[]> {
     const room = await this.requireRoom(code);
     const meeting = await this.findActiveMeeting(room.id);
     if (!meeting) return [];
+
+    await this.assertJoinedMeetingParticipant(room, meeting.id, actor.sub);
 
     const messages = await this.prisma.chatMessage.findMany({
       where: { meetingId: meeting.id },
@@ -224,8 +226,10 @@ export class RoomsService implements OnModuleInit {
     const room = await this.requireRoom(code);
     const meeting = await this.findActiveMeeting(room.id);
     if (!meeting) {
-      throw new BadRequestException('No active meeting in this room');
+      throw new BadRequestException('Hiện không có phiên họp nào đang diễn ra trong phòng này');
     }
+
+    await this.assertJoinedMeetingParticipant(room, meeting.id, actor.sub);
 
     const msg = await this.prisma.chatMessage.create({
       data: {
@@ -304,7 +308,7 @@ export class RoomsService implements OnModuleInit {
         where: { code },
         include: { members: true },
       });
-      if (!room) throw new NotFoundException('Room not found');
+      if (!room) throw new NotFoundException('Không tìm thấy phòng họp');
     }
 
     const displayName = input.displayName?.trim() || auth.name;
@@ -319,7 +323,7 @@ export class RoomsService implements OnModuleInit {
 
     // Block new entrants when the room is locked (except room owner/staff or reconnecting users)
     if (room.isLocked && !isStaffMember && !alreadyInRoom) {
-      throw new ForbiddenException('Phòng họp đang được khóa bởi chủ phòng (Host)');
+      throw new ForbiddenException('Phòng họp đang tạm khóa, không nhận thêm người tham gia mới');
     }
 
     // Validate invite link if provided
@@ -341,7 +345,7 @@ export class RoomsService implements OnModuleInit {
     }
 
     if (room.visibility === 'PRIVATE' && !isStaffMember && !memberRecord && !validInvite) {
-      throw new ForbiddenException('Phòng họp nội bộ – cần có liên kết mời hợp lệ');
+      throw new ForbiddenException('Phòng họp nội bộ – vui lòng tham gia qua liên kết mời hợp lệ');
     }
 
     if (room.passwordHash && !isStaffMember && !validInvite) {
@@ -352,7 +356,7 @@ export class RoomsService implements OnModuleInit {
     }
 
     if (!alreadyInRoom && activeParticipants.length >= room.maxParticipants) {
-      throw new ForbiddenException(`Phòng đã đạt giới hạn ${room.maxParticipants} người tham gia`);
+      throw new ForbiddenException(`Phòng họp đã đạt giới hạn tối đa ${room.maxParticipants} người tham gia`);
     }
 
     if (room.waitingRoomEnabled && !isStaffMember && !alreadyInRoom) {
@@ -361,7 +365,7 @@ export class RoomsService implements OnModuleInit {
         return {
           status: 'REJECTED',
           roomId: room.code,
-          message: 'Chủ phòng đã từ chối yêu cầu tham gia của bạn.',
+          message: 'Yêu cầu tham gia cuộc họp của bạn đã bị từ chối.',
         };
       }
       if (!this.waitingRoom.consumeAdmission(room.code, auth.sub)) {
@@ -376,7 +380,7 @@ export class RoomsService implements OnModuleInit {
           roomName: room.name,
           identity: auth.sub,
           displayName,
-          message: 'Đang chờ chủ phòng (Host) duyệt vào cuộc họp...',
+          message: 'Đang chờ chủ phòng hoặc điều phối viên chấp nhận yêu cầu tham gia...',
         };
       }
     }
@@ -486,7 +490,7 @@ export class RoomsService implements OnModuleInit {
     await this.assertMeetingHostOrModerator(room, actor.sub);
     const updated = this.waitingRoom.decide(room.code, input.identity, input.action);
     if (!updated) {
-      throw new NotFoundException('Waiting participant not found');
+      throw new NotFoundException('Không tìm thấy người này trong phòng chờ');
     }
 
     const meeting = await this.findActiveMeeting(room.id);
@@ -510,7 +514,7 @@ export class RoomsService implements OnModuleInit {
     await this.assertMeetingHostOrModerator(room, actor.sub);
 
     const meeting = await this.findActiveMeeting(room.id);
-    if (!meeting) throw new BadRequestException('No active meeting');
+    if (!meeting) throw new BadRequestException('Hiện không có phiên họp nào đang diễn ra');
 
     const target = await this.prisma.participant.findUnique({
       where: {
@@ -520,7 +524,7 @@ export class RoomsService implements OnModuleInit {
         },
       },
     });
-    if (!target) throw new NotFoundException('Participant not found in active meeting');
+    if (!target) throw new NotFoundException('Không tìm thấy người tham gia trong cuộc họp');
 
     const newRole = (input.role ?? target.role) as MeetingRole;
     const canShareScreen = input.canShareScreen ?? target.canShareScreen;
@@ -558,13 +562,37 @@ export class RoomsService implements OnModuleInit {
   ): Promise<{ ok: boolean; newHostIdentity: string }> {
     const room = await this.requireRoom(code);
     const meeting = await this.findActiveMeeting(room.id);
-    if (!meeting) throw new BadRequestException('No active meeting');
+    if (!meeting) throw new BadRequestException('Hiện không có phiên họp nào đang diễn ra');
 
     if (meeting.hostIdentity !== actor.sub && room.ownerId !== actor.sub) {
-      throw new ForbiddenException('Only the current Host can transfer host role');
+      throw new ForbiddenException('Chỉ chủ phòng hiện tại mới có quyền chuyển vai trò chủ phòng');
+    }
+    if (input.targetIdentity === meeting.hostIdentity) {
+      throw new BadRequestException('Người nhận quyền chủ phòng phải khác chủ phòng hiện tại');
     }
 
-    await this.applyHostTransfer(room.code, meeting.id, actor.sub, input.targetIdentity, 'MANUAL');
+    const targetParticipant = await this.prisma.participant.findUnique({
+      where: {
+        meetingId_identity: {
+          meetingId: meeting.id,
+          identity: input.targetIdentity,
+        },
+      },
+    });
+    const inLiveRegistry = this.registry
+      .listRoomParticipants(room.code)
+      .some((p) => p.identity === input.targetIdentity);
+    if ((!targetParticipant || targetParticipant.status !== 'JOINED') && !inLiveRegistry) {
+      throw new NotFoundException('Không tìm thấy người nhận quyền chủ phòng trong cuộc họp');
+    }
+
+    await this.applyHostTransfer(
+      room.code,
+      meeting.id,
+      meeting.hostIdentity,
+      input.targetIdentity,
+      'MANUAL',
+    );
     return { ok: true, newHostIdentity: input.targetIdentity };
   }
 
@@ -572,7 +600,7 @@ export class RoomsService implements OnModuleInit {
     const room = await this.requireRoom(code);
     const meeting = await this.findActiveMeeting(room.id);
     if (meeting && meeting.hostIdentity !== actor.sub && room.ownerId !== actor.sub) {
-      throw new ForbiddenException('Only the Host can end the meeting');
+      throw new ForbiddenException('Chỉ chủ phòng mới có quyền kết thúc cuộc họp');
     }
 
     if (meeting) {
@@ -647,7 +675,7 @@ export class RoomsService implements OnModuleInit {
 
   private async requireRoom(code: string): Promise<Room> {
     const room = await this.prisma.room.findUnique({ where: { code } });
-    if (!room) throw new NotFoundException('Room not found');
+    if (!room) throw new NotFoundException('Không tìm thấy phòng họp');
     return room;
   }
 
@@ -664,7 +692,7 @@ export class RoomsService implements OnModuleInit {
       where: { roomId_userId: { roomId: room.id, userId } },
     });
     if (!member || (member.role !== 'OWNER' && member.role !== 'MODERATOR')) {
-      throw new ForbiddenException('Insufficient room permissions');
+      throw new ForbiddenException('Bạn không có quyền quản lý phòng họp này');
     }
   }
 
@@ -678,7 +706,32 @@ export class RoomsService implements OnModuleInit {
     }
     const meeting = await this.findActiveMeeting(room.id);
     if (meeting?.hostIdentity === identity) return;
-    throw new ForbiddenException('Only the Host or a Moderator can perform this action');
+    throw new ForbiddenException('Chỉ chủ phòng hoặc điều phối viên mới được thực hiện thao tác này');
+  }
+
+  private async assertJoinedMeetingParticipant(
+    room: Room,
+    meetingId: string,
+    identity: string,
+  ): Promise<void> {
+    if (room.ownerId === identity) return;
+    const inRegistry = this.registry
+      .listRoomParticipants(room.code)
+      .some((p) => p.identity === identity);
+    if (inRegistry) return;
+
+    const participant = await this.prisma.participant.findUnique({
+      where: {
+        meetingId_identity: {
+          meetingId,
+          identity,
+        },
+      },
+    });
+    if (participant?.status === 'JOINED') return;
+    throw new ForbiddenException(
+      'Bạn cần được duyệt vào phòng họp trước khi xem hoặc gửi tin nhắn trò chuyện',
+    );
   }
 
   private async recordAudit(

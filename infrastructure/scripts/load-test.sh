@@ -35,7 +35,7 @@ docker run --rm \
   --api-secret "${LIVEKIT_API_SECRET}" \
   --room "${ROOM_NAME}" \
   --video-publishers "${VIDEO_PUBLISHERS}" \
-  --Audio-publishers "${VIDEO_PUBLISHERS}" \
+  --audio-publishers "${VIDEO_PUBLISHERS}" \
   --subscribers "${SUBSCRIBERS}" \
   --video-resolution medium \
   --duration "${DURATION}"

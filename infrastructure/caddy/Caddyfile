@@ -2,6 +2,7 @@
 # Environment variables required on Caddy container:
 #   MEET_DOMAIN (e.g. meet.company.vn)
 #   LIVEKIT_DOMAIN (e.g. livekit.company.vn)
+#   TURN_DOMAIN (e.g. turn.company.vn)
 
 {$MEET_DOMAIN} {
   encode zstd gzip
@@ -17,4 +18,10 @@
 
 {$LIVEKIT_DOMAIN} {
   reverse_proxy livekit:7880
+}
+
+# Provisions and auto-renews the Let's Encrypt certificate for TURN_DOMAIN;
+# the livekit container mounts caddy_data read-only to serve TURN/TLS on 5349/tcp.
+{$TURN_DOMAIN} {
+  respond "OfficeMeet TURN TLS certificate endpoint" 200
 }

@@ -5,10 +5,8 @@ import type {
   CreateRoomInput,
   GuestSessionInput,
   GuestSessionResponse,
-  JoinMediaRoomInput,
   LockRoomInput,
   LoginInput,
-  MediaJoinResponse,
   ModerateParticipantInput,
   RegisterInput,
   RequestRoomJoinInput,
@@ -18,6 +16,7 @@ import type {
   SendChatMessageInput,
   TransferHostInput,
   UpdateParticipantPermissionInput,
+  UpdateRoomInput,
   UserDto,
   WaitingDecisionInput,
   WaitingParticipantDto,
@@ -78,6 +77,12 @@ export const api = {
       headers: { authorization: `Bearer ${bearerToken}` },
     }),
   getRoom: (code: string) => request<RoomSummaryDto>(`/rooms/${encodeURIComponent(code)}`),
+  updateRoom: (code: string, bearerToken: string, input: UpdateRoomInput) =>
+    request<RoomSummaryDto>(`/rooms/${encodeURIComponent(code)}`, {
+      method: 'PATCH',
+      headers: { authorization: `Bearer ${bearerToken}` },
+      body: JSON.stringify(input),
+    }),
   createInvite: (code: string, bearerToken: string, input: CreateInviteInput = {}) =>
     request<RoomInviteDto>(`/rooms/${encodeURIComponent(code)}/invites`, {
       method: 'POST',
@@ -151,11 +156,5 @@ export const api = {
     request<{ ok: boolean }>(`/rooms/${encodeURIComponent(code)}/end`, {
       method: 'POST',
       headers: { authorization: `Bearer ${bearerToken}` },
-    }),
-  joinMediaRoom: (roomId: string, bearerToken: string, input: JoinMediaRoomInput = {}) =>
-    request<MediaJoinResponse>(`/media/rooms/${encodeURIComponent(roomId)}/join`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${bearerToken}` },
-      body: JSON.stringify(input),
     }),
 };

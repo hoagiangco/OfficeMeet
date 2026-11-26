@@ -23,6 +23,7 @@ import {
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { LanguageSwitcher, useLocale } from '@/components/language-switcher';
 import {
   PrejoinDevicePreview,
   type SelectedDevices,
@@ -30,7 +31,7 @@ import {
 import { getDictionary } from '@/i18n';
 import { api } from '@/lib/api';
 
-const t = getDictionary('vi');
+const defaultT = getDictionary('vi');
 const GALLERY_PAGE_SIZE = 9;
 
 type JoinedRoomInfo = Extract<RoomJoinOutcome, { status: 'JOINED' }>;
@@ -50,6 +51,7 @@ interface VideoTileData {
 }
 
 function NetworkBadge({ quality }: { quality: ConnectionQuality }) {
+  const { t } = useLocale();
   const config =
     quality === ConnectionQuality.Excellent
       ? { color: 'bg-emerald-400', label: t.meeting.networkExcellent }
@@ -124,6 +126,13 @@ function RemoteAudioSink({ tracks }: { tracks: RemoteTrack[] }) {
   return <div ref={containerRef} className="hidden" aria-hidden />;
 }
 
+function formatRoleLabel(role: string | undefined, rolesDict = defaultT.roles): string {
+  if (role === MeetingRole.Host) return rolesDict.HOST;
+  if (role === MeetingRole.Moderator) return rolesDict.MODERATOR;
+  if (role === MeetingRole.Guest) return rolesDict.GUEST;
+  return rolesDict.PARTICIPANT;
+}
+
 function collectTiles(room: Room): { tiles: VideoTileData[]; audioTracks: RemoteTrack[] } {
   const allParticipants: Participant[] = [
     room.localParticipant,
@@ -147,7 +156,7 @@ function collectTiles(room: Room): { tiles: VideoTileData[]; audioTracks: Remote
       tiles.push({
         key: `${p.identity}:screen`,
         identity: p.identity,
-        displayName: `${displayName} (Màn hình)`,
+        displayName: `${displayName} (${defaultT.meeting.screenShareSuffix})`,
         role: p.attributes?.role,
         isLocal,
         isScreenShare: true,
@@ -185,12 +194,14 @@ function collectTiles(room: Room): { tiles: VideoTileData[]; audioTracks: Remote
 }
 
 export function MediaRoomView({ roomId }: { roomId: string }) {
+  const { t } = useLocale();
   const searchParams = useSearchParams();
   const inviteCode = searchParams.get('invite') ?? undefined;
 
   const [displayName, setDisplayName] = useState('');
   const [roomPassword, setRoomPassword] = useState('');
   const [requiresPassword, setRequiresPassword] = useState(false);
+  const [waitingRoomEnabled, setWaitingRoomEnabled] = useState(true);
   const [roomTitle, setRoomTitle] = useState(roomId);
   const [bearerToken, setBearerToken] = useState<string | null>(null);
   const [waitingMessage, setWaitingMessage] = useState<string | null>(null);
@@ -238,6 +249,7 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
       .then((info) => {
         setRoomTitle(info.name);
         setRoomLocked(info.isLocked);
+        setWaitingRoomEnabled(info.waitingRoomEnabled);
         setRequiresPassword(info.hasPassword && !inviteCode);
       })
       .catch(() => undefined);
@@ -395,11 +407,7 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
         sync();
       } catch (err) {
         if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : 'Không thể kết nối tới máy chủ LiveKit. Hãy kiểm tra Docker LiveKit đang chạy.',
-          );
+          setError(err instanceof Error ? err.message : defaultT.meeting.livekitConnectError);
         }
       }
     })();
@@ -446,7 +454,7 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
         setError(outcome.message);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể xin cấp quyền vào phòng');
+      setError(err instanceof Error ? err.message : t.meeting.joinPermissionError);
     } finally {
       setBusy(false);
     }
@@ -476,6 +484,16 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
       .catch(() => null);
     if (res) {
       setRoomLocked(res.isLocked);
+    }
+  }
+
+  async function handleToggleWaitingRoom() {
+    if (!bearerToken) return;
+    const updated = await api
+      .updateRoom(roomId, bearerToken, { waitingRoomEnabled: !waitingRoomEnabled })
+      .catch(() => null);
+    if (updated) {
+      setWaitingRoomEnabled(updated.waitingRoomEnabled);
     }
   }
 
@@ -615,23 +633,24 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
     return (
       <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-6 py-12">
         <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs font-medium uppercase tracking-wider text-blue-600 dark:text-blue-400">
-            {t.meeting.roomLabel}: <span className="font-mono">{roomId}</span>
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium uppercase tracking-wider text-blue-600 dark:text-blue-400">
+              {t.meeting.roomLabel}: <span className="font-mono">{roomId}</span>
+            </p>
+            <LanguageSwitcher />
+          </div>
           <h1 className="mt-1 text-xl font-semibold">{roomTitle}</h1>
 
           {waitingMessage ? (
             <div className="mt-4 space-y-3 rounded-xl bg-amber-500/10 p-4 text-sm text-amber-700 dark:text-amber-300">
               <p className="font-medium">{waitingMessage}</p>
-              <p className="text-xs opacity-80">
-                Trang sẽ tự động kết nối ngay khi chủ phòng (Host) chấp nhận.
-              </p>
+              <p className="text-xs opacity-80">{t.meeting.waitingAutoConnectHint}</p>
               <button
                 type="button"
                 onClick={() => setWaitingMessage(null)}
                 className="rounded-lg border border-amber-500/40 px-3 py-1.5 text-xs font-medium"
               >
-                Hủy chờ
+                {t.meeting.cancelWaitingAction}
               </button>
             </div>
           ) : (
@@ -653,7 +672,7 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
 
                 {requiresPassword && (
                   <label className="flex flex-col gap-1 text-sm">
-                    <span>Mật khẩu phòng họp</span>
+                    <span>{t.meeting.roomPasswordLabel}</span>
                     <input
                       type="password"
                       required
@@ -743,7 +762,7 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
         <div className="absolute left-2 top-2 flex items-center gap-1.5">
           {isHandRaised && (
             <span className="rounded-md bg-amber-500/90 px-2 py-0.5 text-xs font-medium text-zinc-950">
-              ✋ Giơ tay
+              ✋ {t.meeting.handRaisedBadge}
             </span>
           )}
           {reaction && (
@@ -773,7 +792,9 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
               {tile.displayName}
               {tile.isLocal ? ` (${t.meeting.youSuffix})` : ''}
             </span>
-            {!tile.isMicEnabled && <span className="text-red-400">• Mic tắt</span>}
+            {!tile.isMicEnabled && (
+              <span className="text-red-400">• {t.meeting.micStatusOff}</span>
+            )}
           </div>
 
           {isStaff && !tile.isLocal && !tile.isScreenShare && (
@@ -784,7 +805,7 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
                   onClick={() => handleRemoteMute(tile.identity)}
                   className="rounded bg-black/70 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
                 >
-                  Tắt mic
+                  {t.meeting.remoteMuteAction}
                 </button>
               )}
               {isHost && (
@@ -794,14 +815,14 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
                     onClick={() => handleMakeCoHost(tile.identity)}
                     className="rounded bg-black/70 px-2 py-1 text-[11px] text-zinc-200 hover:bg-zinc-800"
                   >
-                    +Co-Host
+                    {t.meeting.makeModeratorAction}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleTransferHost(tile.identity)}
                     className="rounded bg-black/70 px-2 py-1 text-[11px] text-amber-300 hover:bg-zinc-800"
                   >
-                    Chuyển Host
+                    {t.meeting.transferHostAction}
                   </button>
                 </>
               )}
@@ -810,7 +831,7 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
                 onClick={() => handleKickParticipant(tile.identity)}
                 className="rounded bg-red-600/80 px-2 py-1 text-[11px] text-white hover:bg-red-700"
               >
-                Mời ra
+                {t.meeting.kickParticipantAction}
               </button>
             </div>
           )}
@@ -830,11 +851,11 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
             {roomId}
           </span>
           <span className="rounded-md bg-blue-500/10 px-2 py-0.5 text-xs text-blue-400">
-            {joinedInfo.role}
+            {formatRoleLabel(joinedInfo.role, t.roles)}
           </span>
           {roomLocked && (
             <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-xs text-amber-300">
-              🔒 Đã khóa phòng
+              🔒 {t.meeting.roomLockedBadge}
             </span>
           )}
         </div>
@@ -868,24 +889,37 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
                 onClick={handleToggleRoomLock}
                 className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-800"
               >
-                {roomLocked ? 'Mở khóa phòng' : 'Khóa phòng'}
+                {roomLocked ? t.meeting.unlockRoomAction : t.meeting.lockRoomAction}
               </button>
+              {isHost && (
+                <button
+                  type="button"
+                  onClick={handleToggleWaitingRoom}
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-800"
+                >
+                  {waitingRoomEnabled
+                    ? t.meeting.disableWaitingRoomAction
+                    : t.meeting.enableWaitingRoomAction}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleCreateInviteLink}
                 className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-800"
               >
-                {inviteLink ? 'Đã sao chép link mời' : 'Tạo link mời (24h)'}
+                {inviteLink ? t.meeting.copiedInviteAction : t.meeting.createInviteAction}
               </button>
             </>
           )}
+
+          <LanguageSwitcher />
 
           <button
             type="button"
             onClick={() => setShowChatDrawer((v) => !v)}
             className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-800"
           >
-            Chat ({chatMessages.length})
+            {t.meeting.chatButtonLabel} ({chatMessages.length})
           </button>
 
           <button
@@ -909,7 +943,7 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
       {isStaff && waitingQueue.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-6 py-2.5 text-xs">
           <span className="font-medium text-amber-300">
-            Phòng chờ ({waitingQueue.length} người đang xin vào):
+            {t.meeting.waitingQueueLabel} ({waitingQueue.length} {t.meeting.waitingQueueSuffix}):
           </span>
           <div className="flex flex-wrap gap-2">
             {waitingQueue.map((w) => (
@@ -918,21 +952,21 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
                 className="flex items-center gap-2 rounded-lg bg-zinc-900/90 px-3 py-1.5"
               >
                 <span>
-                  {w.displayName} {w.isGuest ? '(Khách)' : ''}
+                  {w.displayName} {w.isGuest ? `(${t.meeting.guestSuffix})` : ''}
                 </span>
                 <button
                   type="button"
                   onClick={() => handleWaitingDecision(w.identity, 'ADMIT')}
                   className="rounded bg-emerald-600 px-2 py-0.5 font-medium text-white hover:bg-emerald-700"
                 >
-                  Duyệt
+                  {t.meeting.admitAction}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleWaitingDecision(w.identity, 'REJECT')}
                   className="rounded bg-red-600/80 px-2 py-0.5 font-medium text-white hover:bg-red-700"
                 >
-                  Từ chối
+                  {t.meeting.rejectAction}
                 </button>
               </div>
             ))}
@@ -992,10 +1026,10 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
 
         {showChatDrawer && (
           <aside className="flex w-80 flex-col border-l border-zinc-800 bg-zinc-900/90 p-4 text-xs">
-            <h2 className="text-sm font-semibold">Chat trong cuộc họp</h2>
+            <h2 className="text-sm font-semibold">{t.meeting.chatDrawerTitle}</h2>
             <div className="mt-3 flex-1 space-y-2 overflow-y-auto pr-1">
               {chatMessages.length === 0 ? (
-                <p className="text-zinc-500">Chưa có tin nhắn nào.</p>
+                <p className="text-zinc-500">{t.meeting.chatEmptyState}</p>
               ) : (
                 chatMessages.map((msg) => (
                   <div
@@ -1017,14 +1051,14 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
                 maxLength={1000}
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Nhập tin nhắn..."
+                placeholder={t.meeting.chatInputPlaceholder}
                 className="flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
               />
               <button
                 type="submit"
                 className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700"
               >
-                Gửi
+                {t.meeting.chatSendAction}
               </button>
             </form>
           </aside>
@@ -1048,8 +1082,10 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
                     <NetworkBadge quality={p.connectionQuality} />
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                    <span>{p.role ?? 'PARTICIPANT'}</span>
-                    <span>{p.isMicEnabled ? 'Mic bật' : 'Mic tắt'}</span>
+                    <span>{formatRoleLabel(p.role, t.roles)}</span>
+                    <span>
+                      {p.isMicEnabled ? t.meeting.micStatusOn : t.meeting.micStatusOff}
+                    </span>
                   </div>
                   {isStaff && !p.isLocal && (
                     <div className="mt-1 flex flex-wrap gap-1">
@@ -1059,7 +1095,7 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
                           onClick={() => handleRemoteMute(p.identity)}
                           className="rounded bg-zinc-800 px-2 py-0.5 text-[10px] hover:bg-zinc-700"
                         >
-                          Tắt mic
+                          {t.meeting.remoteMuteAction}
                         </button>
                       )}
                       <button
@@ -1067,21 +1103,21 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
                         onClick={() => handleToggleScreenSharePermission(p.identity, true)}
                         className="rounded bg-zinc-800 px-2 py-0.5 text-[10px] hover:bg-zinc-700"
                       >
-                        Cho phép Share
+                        {t.meeting.allowScreenShareAction}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleToggleScreenSharePermission(p.identity, false)}
                         className="rounded bg-zinc-800 px-2 py-0.5 text-[10px] text-red-300 hover:bg-zinc-700"
                       >
-                        Thu hồi Share
+                        {t.meeting.revokeScreenShareAction}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleKickParticipant(p.identity)}
                         className="rounded bg-red-600/80 px-2 py-0.5 text-[10px] text-white hover:bg-red-700"
                       >
-                        Mời ra
+                        {t.meeting.kickParticipantAction}
                       </button>
                     </div>
                   )}
@@ -1140,7 +1176,7 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
               : 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700'
           }`}
         >
-          ✋ {handRaised ? 'Hạ tay' : 'Giơ tay'}
+          ✋ {handRaised ? t.meeting.lowerHandAction : t.meeting.raiseHandAction}
         </button>
 
         <div className="flex items-center gap-1 rounded-lg bg-zinc-800 px-2 py-1.5">
@@ -1170,7 +1206,7 @@ export function MediaRoomView({ roomId }: { roomId: string }) {
             onClick={handleEndMeeting}
             className="rounded-lg bg-red-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-red-700"
           >
-            Kết thúc phòng
+            {t.meeting.endMeetingAction}
           </button>
         )}
       </footer>

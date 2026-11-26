@@ -1,0 +1,51 @@
+name: OfficeMeet CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Typecheck, Lint, Test & Build (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 & Corepack pnpm
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Enable Corepack & install dependencies
+        run: |
+          corepack enable
+          corepack pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: corepack pnpm db:generate
+
+      - name: Build shared packages
+        run: |
+          corepack pnpm --filter @officemeet/shared build
+          corepack pnpm --filter @officemeet/database build
+
+      - name: Typecheck all packages
+        run: corepack pnpm -r typecheck
+
+      - name: Lint API (oxlint) & Web (eslint)
+        run: corepack pnpm -r lint
+
+      - name: Run Unit & HTTP E2E Tests
+        run: corepack pnpm --filter @officemeet/api test
+
+      - name: Production Build (API & Web)
+        run: |
+          corepack pnpm --filter @officemeet/api build
+          corepack pnpm --filter @officemeet/web build

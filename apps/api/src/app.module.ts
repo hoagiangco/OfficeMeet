@@ -7,6 +7,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { MediaModule } from './modules/media/media.module.js';
 import { PrismaModule } from './modules/prisma/prisma.module.js';
+import { RedisThrottlerStorage } from './modules/redis/redis-throttler.storage.js';
 import { RoomsModule } from './modules/rooms/rooms.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
@@ -19,8 +20,11 @@ import { UsersModule } from './modules/users/users.module.js';
       validate: validateEnv,
     }),
     // Default limit; sensitive endpoints declare stricter limits with @Throttle.
-    // TODO(Phase 5): move storage to Redis when running more than one API instance.
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    // Backed by RedisThrottlerStorage (with automatic in-memory fallback when Redis is offline).
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 120 }],
+      storage: new RedisThrottlerStorage(),
+    }),
     PrismaModule,
     HealthModule,
     UsersModule,

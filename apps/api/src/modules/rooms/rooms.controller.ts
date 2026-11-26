@@ -120,8 +120,9 @@ export class RoomsController {
   @Get(':code/chat')
   listChatMessages(
     @Param('code', new ZodValidationPipe(roomIdParamSchema)) code: string,
+    @CurrentAuth() auth: AccessTokenPayload,
   ): Promise<ChatMessageDto[]> {
-    return this.rooms.listChatMessages(code);
+    return this.rooms.listChatMessages(code, auth);
   }
 
   @UseGuards(JwtAuthGuard)

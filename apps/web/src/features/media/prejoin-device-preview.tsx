@@ -1,9 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { getDictionary } from '@/i18n';
-
-const t = getDictionary('vi');
+import { useLocale } from '@/components/language-switcher';
 
 export interface SelectedDevices {
   audioInputId: string;
@@ -20,6 +18,7 @@ export function PrejoinDevicePreview({
   value: SelectedDevices;
   onChange: (next: SelectedDevices) => void;
 }) {
+  const { t } = useLocale();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [mics, setMics] = useState<MediaDeviceInfo[]>([]);

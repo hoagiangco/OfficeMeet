@@ -8,7 +8,7 @@ export const roomIdParamSchema = z
   .string()
   .trim()
   .toLowerCase()
-  .regex(ROOM_CODE_REGEX, 'Room code must be 3–48 lowercase letters, digits, or hyphens');
+  .regex(ROOM_CODE_REGEX, 'Mã phòng phải từ 3–48 ký tự gồm chữ thường, chữ số hoặc dấu gạch ngang');
 
 export const joinMediaRoomSchema = z.object({
   displayName: z.string().trim().min(1).max(DISPLAY_NAME_MAX_LENGTH).optional(),

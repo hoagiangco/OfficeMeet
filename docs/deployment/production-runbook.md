@@ -17,24 +17,29 @@ sudo ufw allow 443/tcp comment "HTTPS Web/API/WSS/TURN-TLS"
 sudo ufw allow 443/udp comment "HTTP/3 QUIC"
 sudo ufw allow 7881/tcp comment "LiveKit WebRTC TCP fallback"
 sudo ufw allow 3478/udp comment "LiveKit TURN UDP"
-sudo ufw allow 50000:60000/udp comment "LiveKit WebRTC UDP media"
+sudo ufw allow 5349/tcp comment "LiveKit TURN TLS"
+sudo ufw allow 50000:50400/udp comment "LiveKit WebRTC UDP media"
 sudo ufw enable
 ```
 
 ---
 
-## 2. Chuẩn bị Biến môi trường & Cấu hình LiveKit
+## 2. Chuẩn bị Biến môi trường & Cấu hình LiveKit Tự động
 
-1. Tạo file `.env.prod` từ `.env.example` và điền các giá trị bí mật ngẫu nhiên (tối thiểu 32 ký tự cho `JWT_ACCESS_SECRET` và `LIVEKIT_API_SECRET`):
-   ```bash
-   MEET_DOMAIN=meet.congty.vn
-   LIVEKIT_DOMAIN=livekit.congty.vn
-   IMAGE_TAG=v0.1.0
-   ```
-2. Cập nhật `infrastructure/livekit/livekit.prod.yaml`:
-   - Thay `<PUBLIC_STATIC_IP>` bằng IPv4 công khai tĩnh của công ty.
-   - Thay `<TURN_DOMAIN>` bằng `turn.congty.vn`.
-   - Khớp cặp key/secret với `LIVEKIT_API_KEY` và `LIVEKIT_API_SECRET` trong `.env.prod`.
+Sử dụng script tự động để sinh `.env.prod` (với khóa bí mật ngẫu nhiên chuẩn крипто) và đồng bộ trực tiếp vào `infrastructure/livekit/livekit.prod.yaml`:
+
+```bash
+./infrastructure/scripts/init-prod-config.sh \
+  --ip <PUBLIC_STATIC_IP> \
+  --meet-domain meet.congty.vn \
+  --livekit-domain livekit.congty.vn \
+  --turn-domain turn.congty.vn
+
+# Chạy chẩn đoán DNS, tường lửa và cấu hình trước khi khởi chạy
+./infrastructure/scripts/preflight-nat-check.sh .env.prod
+```
+
+- Xem thêm chi tiết kiến trúc TURN và ma trận nghiệm thu thực địa tại [docs/architecture/spike-livekit.md](../architecture/spike-livekit.md).
 
 ---
 
@@ -59,22 +64,26 @@ Kiểm tra trạng thái sức khỏe hệ thống:
 - **Metrics**:
   - NestJS API xuất metrics tại `/api/health/metrics` (`officemeet_up`, `officemeet_db_up`, `officemeet_active_rooms`, `officemeet_connected_participants`, `officemeet_grace_participants`).
   - LiveKit xuất metrics Prometheus trên cổng nội bộ `6789/metrics`.
-  - Grafana lắng nghe tại `http://127.0.0.1:3001` (chỉ truy cập qua SSH tunnel hoặc mạng quản trị nội bộ).
-- **Chạy Load Test WebRTC SFU**:
+  - Grafana lắng nghe tại `http://127.0.0.1:3001` (đã tự động nạp sẵn dashboard **OfficeMeet – Giám sát Hệ thống & Phòng họp**).
+- **Chạy Load Test WebRTC SFU (đơn lẻ hoặc tự động cả 3 mốc 10 / 30 / 50 người kèm báo cáo Markdown)**:
   ```bash
   LIVEKIT_URL=wss://livekit.congty.vn \
   LIVEKIT_API_KEY=<key> \
   LIVEKIT_API_SECRET=<secret> \
-  ./infrastructure/scripts/load-test.sh 50
+  ./infrastructure/scripts/run-benchmark-suite.sh
   ```
 
 ---
 
-## 5. Sao lưu & Khôi phục Cơ sở dữ liệu
+## 5. Sao lưu, Khôi phục & Diễn tập Restore Cơ sở dữ liệu
 
 - **Sao lưu tự động** (nén `.sql.gz`, giữ 14 ngày gần nhất):
   ```bash
   ./infrastructure/scripts/backup-db.sh
+  ```
+- **Diễn tập Sao lưu & Khôi phục không ảnh hưởng dữ liệu thật** (tạo DB tạm `officemeet_restore_drill`, khôi phục, kiểm tra đủ 7 bảng cốt lõi rồi tự dọn sạch):
+  ```bash
+  ./infrastructure/scripts/drill-backup-restore.sh
   ```
 - **Khôi phục từ bản sao lưu**:
   ```bash
