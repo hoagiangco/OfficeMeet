@@ -2,26 +2,21 @@ import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
-import { json } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import type { Env } from './config/env.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   const config = app.get<ConfigService<Env, true>>(ConfigService);
 
   app.setGlobalPrefix('api');
   // LiveKit webhooks use content-type: application/webhook+json
-  app.use(
-    json({
-      type: ['application/json', 'application/webhook+json'],
-      verify: (req, _res, buf) => {
-        (req as { rawBody?: Buffer }).rawBody = buf;
-      },
-    }),
-  );
+  app.useBodyParser('json', {
+    type: ['application/json', 'application/webhook+json'],
+  });
   app.use(helmet());
   app.use(cookieParser());
   app.enableCors({ origin: config.get('WEB_ORIGIN', { infer: true }), credentials: true });

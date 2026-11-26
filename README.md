@@ -13,7 +13,7 @@ Nền tảng họp trực tuyến âm thanh, hình ảnh và chia sẻ màn hìn
 |---|---|---|
 | Giao diện web / PWA | Next.js 16 + TypeScript + Tailwind v4 (`apps/web`) | `3000` |
 | API & nghiệp vụ | NestJS 12 + Zod (`apps/api`) | `4000` (`/api`) |
-| Cơ sở dữ liệu | PostgreSQL 17 + Prisma 7 (`packages/database`) | `5432` |
+| Cơ sở dữ liệu | PostgreSQL 17 + Prisma 7 (`packages/database`) | `5433` (`5432` trong Docker) |
 | Cache / điều phối | Redis 7 | `6379` |
 | Media Server (SFU + TURN) | LiveKit Server self-hosted | `7880` (WS), `7881` (TCP), `7882` (UDP) |
 
